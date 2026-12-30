@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enough: today’s news</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f6f5;--ink:#13231f;--mute:#566a64;--line:#c9d6d1;--mark:#176b55}
+@media (prefers-color-scheme:dark){:root{--bg:#101b18;--ink:#e6efec;--mute:#9bb0a9;--line:#2b3d37;--mark:#6fd0b0}}
+body{margin:0 auto;max-width:36rem;padding:24px 18px 48px;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,sans-serif}
+h1{font:700 2rem/1.1 Georgia,serif;margin:0}
+p{color:var(--mute);margin:6px 0 16px}
+a{display:block;padding:14px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;font-family:Georgia,serif}
+a small{display:block;color:var(--mute);font-family:system-ui,sans-serif;font-size:.8rem}
+a.read{opacity:.45}
+#end{border-top:3px solid var(--mark);padding-top:16px;color:var(--mark);font-weight:600}
+</style>
+</head>
+<body>
+<h1>Enough</h1>
+<p id="status">Loading today’s stories…</p>
+<main id="list"></main>
+<div id="end" hidden>That’s all. You’re caught up, so close the app.</div>
+<script>
+// Change these to the news sources you like (any RSS link)
+const FEEDS = {
+  World: "https://feeds.bbci.co.uk/news/world/rss.xml",
+  Tech: "https://feeds.bbci.co.uk/news/technology/rss.xml",
+  Sport: "https://feeds.bbci.co.uk/sport/rss.xml"
+};
+const PER_FEED = 5;
+let read = [];
+try { read = JSON.parse(localStorage.getItem("read")) || []; } catch (e) {}
+
+async function load(name, url) {
+  const r = await fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url));
+  const d = await r.json();
+  if (d.status !== "ok") throw new Error(name);
+  return d.items.slice(0, PER_FEED).map(i => ({ ...i, topic: name }));
+}
+
+Promise.allSettled(Object.entries(FEEDS).map(([n, u]) => load(n, u))).then(results => {
+  const items = results.flatMap(r => r.value || []);
+  const failed = results.filter(r => r.status === "rejected").length;
+  const status = document.getElementById("status");
+  if (!items.length) {
+    status.textContent = "Couldn’t load news. Check your internet and reload.";
+    return;
+  }
+  status.textContent = items.length + " stories, then you’re done." + (failed ? " Some sources didn’t load." : "");
+  for (const i of items) {
+    if (!/^https?:/.test(i.link)) continue;
+    const a = document.createElement("a");
+    a.href = i.link;
+    a.target = "_blank";
+    a.rel = "noopener";
+    const s = document.createElement("small");
+    s.textContent = i.topic;
+    a.append(s, new DOMParser().parseFromString(i.title, "text/html").body.textContent);
+    if (read.includes(i.link)) a.className = "read";
+    a.onclick = () => {
+      a.className = "read";
+      read = [...read, i.link].slice(-200);
+      try { localStorage.setItem("read", JSON.stringify(read)); } catch (e) {}
+    };
+    document.getElementById("list").append(a);
+  }
+  document.getElementById("end").hidden = false;
+});
+</script>
+</body>
+</html>
